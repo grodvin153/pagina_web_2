@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taller Web</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="main-wrapper">
+    <div class="progress-bar" id="progressBar"></div>
+
+    <div class="guide-panel">
+        <div class="guide-header">
+            <div class="step-indicator" id="stepNum">Cargando...</div>
+            <h1 class="instruction-title" id="stepTitle">...</h1>
+        </div>
+        <div class="guide-content">
+            <div id="stepContent"></div>
+            <div class="interaction-area" id="interactionArea"></div>
+        </div>
+    </div>
+
+    <div class="code-panel">
+        <div class="code-window">
+            <div class="window-header">
+                <div class="dots"><div class="dot red"></div><div class="dot yellow"></div><div class="dot green"></div></div>
+                <span class="filename" id="fileName">archivo.html</span>
+            </div>
+            <div class="code-content" id="codeContent"></div>
+        </div>
+    </div>
+</div>
+
+<script src="leccion.js"></script>
+
+<script>
+    let currentStep = 0;
+
+    const ui = {
+        num: document.getElementById('stepNum'),
+        title: document.getElementById('stepTitle'),
+        content: document.getElementById('stepContent'),
+        area: document.getElementById('interactionArea'),
+        codeText: document.getElementById('codeContent'),
+        fileName: document.getElementById('fileName'),
+        bar: document.getElementById('progressBar')
+    };
+
+    function initCourse() {
+        if (typeof LECCION === 'undefined') return alert("Falta leccion.js");
+        loadStep(0);
+    }
+
+    // --- FUNCIÓN DE COLOREADO SEGURA ---
+    function escapeAndHighlight(str) {
+        if (!str) return '';
+
+        // 1. Escapar HTML básico
+        let safe = str.replace(/&/g, "&amp;")
+                      .replace(/</g, "&lt;")
+                      .replace(/>/g, "&gt;");
+
+        // 2. Colorear (Single Pass Regex)
+        return safe.replace(/("[^"]*")|(&lt;\/?[a-z0-9!]+)|(&lt;!--.*?--&gt;)|(\s[a-z-]+)=/gi,
+            function(match, isStr, isTag, isComment, isAttr) {
+                if (isStr) return `<span class="hl-str">${match}</span>`;
+                if (isTag) return `<span class="hl-tag">${match}</span>`;
+                if (isComment) return `<span class="hl-comment">${match}</span>`;
+                if (isAttr) return match.replace(/([a-z-]+)/, '<span class="hl-attr">$1</span>');
+                return match;
+            }
+        );
+    }
+
+    // --- CARGA DEL PASO ---
+    function loadStep(index) {
+        const data = LECCION.pasos[index];
+        const total = LECCION.pasos.length;
+
+        ui.num.innerText = `PASO ${index + 1} DE ${total}`;
+        ui.title.innerText = data.titulo;
+        ui.content.innerHTML = data.explicacion;
+        ui.bar.style.width = `${((index + 1) / total) * 100}%`;
+
+        ui.codeText.innerHTML = escapeAndHighlight(data.codigo);
+        ui.fileName.innerText = data.archivo || 'index.html';
+
+        renderInteraction(data.interaccion);
+    }
+
+    // --- RENDERIZADO DE LA ZONA INTERACTIVA ---
+    function renderInteraction(config) {
+        ui.area.innerHTML = ''; // Limpiamos la zona
+
+        // 1. Botón "Paso Anterior" (Generado dinámicamente)
+        const prevBtn = document.createElement('button');
+        prevBtn.className = 'btn-prev';
+        prevBtn.innerHTML = '&#8592; Paso Anterior';
+        prevBtn.onclick = prevStep;
+        // Solo mostrar si NO es el primer paso
+        if (currentStep === 0) {
+            prevBtn.style.display = 'none';
+        } else {
+            prevBtn.style.display = 'flex';
+        }
+        ui.area.appendChild(prevBtn);
+
+        // 2. Título "COMPROBACIÓN"
+        const h = document.createElement('h4');
+        h.innerText = "COMPROBACIÓN";
+        ui.area.appendChild(h);
+
+        // 3. Pregunta
+        const q = document.createElement('p');
+        q.innerText = config.pregunta;
+        ui.area.appendChild(q);
+
+        // Contenedor de feedback
+        const feedback = document.createElement('div');
+        feedback.className = 'feedback-msg';
+
+        // Botón Continuar (se oculta al inicio)
+        const nextBtn = document.createElement('button');
+        nextBtn.className = 'btn-next';
+        nextBtn.innerText = "Continuar →";
+        nextBtn.onclick = nextStep;
+
+        // Función auxiliar para mostrar éxito
+        const showSuccess = (msg) => {
+            feedback.innerText = msg;
+            feedback.className = "feedback-msg success";
+            feedback.style.display = "block";
+            nextBtn.style.display = "block";
+        };
+
+        // Lógica según tipo (Checkpoint o Quiz)
+        if (config.tipo === 'checkpoint') {
+            const btn = document.createElement('button');
+            btn.className = 'btn-action';
+            btn.innerText = config.boton;
+            btn.onclick = () => {
+                btn.innerText = "¡Hecho! ✓";
+                btn.disabled = true;
+                btn.style.background = "#10b981"; // Verde éxito
+                showSuccess(config.feedback);
+            };
+            ui.area.appendChild(btn);
+        }
+        else if (config.tipo === 'quiz') {
+            const optionsContainer = document.createElement('div');
+            config.opciones.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-option';
+                btn.innerText = opt;
+                btn.onclick = () => {
+                    if (idx === config.correcta) {
+                        // Acierto: Bloquear todo y mostrar verde
+                        const all = optionsContainer.querySelectorAll('.btn-option');
+                        all.forEach(b => {
+                            b.disabled = true;
+                            b.style.cursor = "default";
+                            if(b !== btn) b.style.opacity = "0.5";
+                        });
+                        btn.style.background = "#d1fae5";
+                        btn.style.borderColor = "#10b981";
+                        btn.style.color = "#065f46";
+                        showSuccess(config.mensaje_ok);
+                    } else {
+                        // Fallo: Mostrar rojo
+                        btn.style.background = "#fee2e2";
+                        btn.style.borderColor = "#ef4444";
+                        feedback.innerText = "Inténtalo de nuevo.";
+                        feedback.className = "feedback-msg error";
+                        feedback.style.display = "block";
+                    }
+                };
+                optionsContainer.appendChild(btn);
+            });
+            ui.area.appendChild(optionsContainer);
+        }
+
+        // Añadir feedback y botón siguiente al final
+        ui.area.appendChild(feedback);
+        ui.area.appendChild(nextBtn);
+    }
+
+    // --- NAVEGACIÓN ---
+    function nextStep() {
+        currentStep++;
+        if (currentStep < LECCION.pasos.length) {
+            loadStep(currentStep);
+        } else {
+            // Pantalla final
+            ui.num.innerText = "FIN";
+            ui.title.innerText = "¡Clase Completada!";
+            ui.content.innerHTML = `<p>Has completado todos los pasos de esta lección.</p>`;
+            ui.area.innerHTML = `<div style="text-align:center; padding: 40px; font-size:4rem">🎉</div>`;
+            ui.codeText.innerHTML = "";
+        }
+    }
+
+    function prevStep() {
+        if (currentStep > 0) {
+            currentStep--;
+            loadStep(currentStep);
+        }
+    }
+
+    window.onload = initCourse;
+</script>
+</body>
+</html>
